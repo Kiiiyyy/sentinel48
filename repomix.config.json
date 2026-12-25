@@ -1,0 +1,36 @@
+{
+  "output": {
+    "filePath": "99_codebase_snapshot_latest.md",
+    "style": "markdown",
+    "headerText": "Sentinel48 — Latest Codebase Snapshot (Tech League 2026)",
+    "removeComments": false,
+    "removeEmptyLines": false,
+    "showLineNumbers": true
+  },
+  "include": [
+    "AGENTS.md",
+    "package.json",
+    "tsconfig.json",
+    "next.config.*",
+    "prisma/schema.prisma",
+    "prisma/seed.ts",
+    "src/**/*"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "useDefaultPatterns": true,
+    "customPatterns": [
+      ".env*",
+      "package-lock.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+      "99_codebase_snapshot_latest.md",
+      ".next/**",
+      "node_modules/**",
+      "public/**"
+    ]
+  },
+  "security": {
+    "enableSecurityCheck": true
+  }
+}

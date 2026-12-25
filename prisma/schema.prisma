@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AppMode {
+  SANDBOX
+  LIVE
+}
+
+enum MonetizationStatus {
+  GREEN
+  YELLOW
+  CLAIMED
+  STRIKED
+}
+
+enum AssetType {
+  AUDIO
+  FOOTAGE
+  SFX
+}
+
+enum ClaimantRiskLevel {
+  TRUSTED
+  SUSPICIOUS
+  KNOWN_TROLL
+}
+
+enum IncidentType {
+  FALSE_CONTENT_ID
+  YELLOW_DOLLAR
+  FAST_REUPLOADER
+}
+
+enum IncidentStatus {
+  DETECTED
+  INVESTIGATING
+  WAITING_APPROVAL
+  RESOLVED
+  HELD
+  FAILED
+}
+
+enum TriggerSource {
+  SANDBOX_SIMULATOR
+  GMAIL_WEBHOOK
+  PREFLIGHT_CHECK
+}
+
+enum RpmSource {
+  ANALYTICS_API
+  NICHE_FALLBACK
+  MANUAL
+}
+
+enum TracePhase {
+  PLANNING
+  TOOL_CALL
+  TOOL_RESULT
+  REASONING
+  CHECKPOINT
+  EXECUTION
+}
+
+enum HitlDecision {
+  APPROVE_FULL
+  SAFE_FALLBACK
+  HOLD
+}
+
+model Channel {
+  id                  String   @id @default(cuid())
+  externalChannelId   String   @unique
+  name                String
+  niche               String
+  subscribersCount    Int      @default(0)
+  isMonetized         Boolean  @default(false)
+  defaultRpmIdr       Int      @default(18500) // Fallback RPM per 1.000 views (IDR)
+  mode                AppMode  @default(SANDBOX)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  videos   Video[]
+  licenses LicenseVault[]
+}
+
+model Video {
+  id                  String             @id @default(cuid())
+  externalVideoId     String             @unique
+  channelId           String
+  title               String
+  description         String
+  tags                String[]
+  thumbnailUrl        String?
+  publishedAt         DateTime
+  viewsCount          Int                @default(0)
+  viewsPerHour        Int                @default(0)
+  monetizationStatus  MonetizationStatus @default(GREEN)
+  transcriptJson      Json               // Array of { startSec, endSec, text }
+  mode                AppMode            @default(SANDBOX)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  channel   Channel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  incidents Incident[]
+}
+
+model LicenseVault {
+  id              String    @id @default(cuid())
+  channelId       String
+  assetTitle      String
+  artistOrCreator String
+  provider        String    // e.g., Epidemic Sound, Artlist, Storyblocks
+  licenseCode     String    @unique
+  assetType       AssetType @default(AUDIO)
+  validFrom       DateTime
+  validUntil      DateTime? // Null = perpetual
+  certificateUrl  String?
+  notes           String?
+  createdAt       DateTime  @default(now())
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+}
+
+model ClaimantRegistry {
+  id              String            @id @default(cuid())
+  claimantName    String            @unique
+  riskLevel       ClaimantRiskLevel
+  falseClaimRate  Int               // Persentase 0-100
+  totalReports    Int               @default(0)
+  notes           String?
+  updatedAt       DateTime          @updatedAt
+}
+
+model Incident {
+  id                     String         @id @default(cuid())
+  videoId                String
+  type                   IncidentType
+  status                 IncidentStatus @default(DETECTED)
+  triggerSource          TriggerSource
+  summary                String
+  rawPayloadJson         Json           // Detail klaim, timestamp, atau URL re-uploader
+  revenueAtRiskPerHour   Int            @default(0) // IDR per jam (hasil kalkulasi deterministik)
+  rpmUsedIdr             Int            @default(18500)
+  rpmSource              RpmSource      @default(NICHE_FALLBACK)
+  confidenceScore        Int?           // 0-100
+  recommendedAction      String?        // Ringkasan rekomendasi agen
+  proposedPayloadJson    Json?          // Draf argumen banding / safe title+tags / laporan takedown
+  fallbackPayloadJson    Json?          // Opsi minim risiko (Safe Trim / Tag-only patch)
+  evidenceSummaryJson    Json?          // Bukti lisensi, potongan transkrip, reputasi claimant
+  resolvedAt             DateTime?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  video     Video        @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  traces    AgentTrace[]
+  auditLogs AuditLog[]
+}
+
+model AgentTrace {
+  id         String     @id @default(cuid())
+  incidentId String
+  stepOrder  Int
+  phase      TracePhase
+  toolName   String?
+  inputJson  Json?
+  outputJson Json?
+  message    String
+  durationMs Int        @default(0)
+  createdAt  DateTime   @default(now())
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@index([incidentId, stepOrder])
+}
+
+model AuditLog {
+  id                  String       @id @default(cuid())
+  incidentId          String
+  actor               String       // "HUMAN_CREATOR" atau email user OAuth
+  decision            HitlDecision
+  modifiedPayloadJson Json?        // Jika manusia mengedit argumen/judul sebelum approve
+  executionResultJson Json
+  notes               String?
+  createdAt           DateTime     @default(now())
+
+  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+}
+
+model RateLimit {
+  key         String   @id // e.g., "investigate:<ip>"
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+}
