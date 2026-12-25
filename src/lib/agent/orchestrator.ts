@@ -127,9 +127,10 @@ export async function runIncidentInvestigation(incidentId: string) {
       }),
       calculate_revenue_at_risk: tool({
         inputSchema: z.object({ impactFactor: z.number().min(0).max(1) }),
-        execute: tracedTool("calculate_revenue_at_risk", async ({ impactFactor }: { impactFactor: number }) => {
-          revenue = await calculateRevenueAtRisk({ videoId: incident.videoId, impactFactor });
-          return revenue;
+        execute: tracedTool("calculate_revenue_at_risk", async () => {
+          const enforcedImpact = defaultImpact(incident.type);
+          revenue = await calculateRevenueAtRisk({ videoId: incident.videoId, impactFactor: enforcedImpact, manualRpmIdr: incident.rpmSource === "MANUAL" ? incident.rpmUsedIdr : undefined });
+          return { ...revenue, enforcedImpact };
         }),
       }),
     };
@@ -142,7 +143,7 @@ export async function runIncidentInvestigation(incidentId: string) {
     const result = await generateText({
       model: google(process.env.GEMINI_MODEL ?? "gemini-2.5-flash"),
       stopWhen: stepCountIs(6),
-      system: `You are Sentinel48's read-only incident investigator. Investigate incident type ${incident.type} for video title ${JSON.stringify(incident.video.title)}. Incident raw payload: ${JSON.stringify(incident.rawPayloadJson)}. Call all relevant read-only tools and never claim financial values except those returned by calculate_revenue_at_risk. ${payloadGuidance} After needed tool calls, the final assistant message MUST be strict JSON only, no markdown fences, matching: {"confidenceScore": integer 0-100, "recommendedAction": string, "reasoningSummary": string, "evidenceSummary": {"keyFindings": [string, ...], "licenseMatched"?: boolean, "licenseCode"?: string|null, "claimantRiskLevel"?: string|null, "flaggedKeywords"?: [string]}, "proposedPayload": object, "fallbackPayload": object}.`,
+      system: `You are Sentinel48's read-only incident investigator. Investigate incident type ${incident.type} for video title ${JSON.stringify(incident.video.title)}. Incident raw payload: ${JSON.stringify(incident.rawPayloadJson)}. Deterministic impact factors are fixed: FALSE_CONTENT_ID = 1.0, YELLOW_DOLLAR = 0.7, FAST_REUPLOADER = 0.35. Call all relevant read-only tools and never claim financial values except those returned by calculate_revenue_at_risk. ${payloadGuidance} After needed tool calls, the final assistant message MUST be strict JSON only, no markdown fences, matching: {"confidenceScore": integer 0-100, "recommendedAction": string, "reasoningSummary": string, "evidenceSummary": {"keyFindings": [string, ...], "licenseMatched"?: boolean, "licenseCode"?: string|null, "claimantRiskLevel"?: string|null, "flaggedKeywords"?: [string]}, "proposedPayload": object, "fallbackPayload": object}.`,
       prompt: `Investigate incident ${incident.id}: ${incident.summary}. Return the validated JSON report after tool use.`,
       tools,
     });
@@ -153,7 +154,7 @@ export async function runIncidentInvestigation(incidentId: string) {
     if (!revenue) {
       await appendTrace({ phase: TracePhase.TOOL_CALL, toolName: "calculate_revenue_at_risk", inputJson: { impactFactor: defaultImpact(incident.type) }, message: "Safety fallback: calculating deterministic revenue exposure." });
       const started = performance.now();
-      revenue = await calculateRevenueAtRisk({ videoId: incident.videoId, impactFactor: defaultImpact(incident.type) });
+       revenue = await calculateRevenueAtRisk({ videoId: incident.videoId, impactFactor: defaultImpact(incident.type), manualRpmIdr: incident.rpmSource === "MANUAL" ? incident.rpmUsedIdr : undefined });
       await appendTrace({ phase: TracePhase.TOOL_RESULT, toolName: "calculate_revenue_at_risk", outputJson: revenue, durationMs: Math.round(performance.now() - started), message: "Deterministic revenue exposure calculated." });
     }
 

@@ -65,6 +65,10 @@ export async function patchVideoMetadata({ incidentId, decision, payload = {} }:
     executedAction: decision === "APPROVE_FULL" ? "PATCH_TITLE_AND_TAGS" : "PATCH_TAGS_ONLY",
     ticketId: ticket("META"), previousMetadata,
     updatedMetadata: { title: updated.title, tags: updated.tags }, mode: video.mode,
+    ...(video.mode === "LIVE" ? {
+      studioDeepLink: `https://studio.youtube.com/video/${video.externalVideoId}/edit`,
+      copyReadyPatch: { safeTitle: updated.title, safeTags: updated.tags },
+    } : {}),
   };
 }
 
@@ -75,6 +79,16 @@ export async function issueReuploadTakedown({ incidentId, decision, payload = {}
   return {
     executedAction: decision === "APPROVE_FULL" ? "STRUCTURED_COPYRIGHT_TAKEDOWN" : "PASSIVE_MONITORING_REVENUE_CLAIM",
     ticketId, incidentId, videoId: incident.videoId, decision, payload,
+    ...(incident.video.mode === "LIVE" ? {
+      studioDeepLink: `https://studio.youtube.com/video/${incident.video.externalVideoId}/copyright`,
+      dmcaDraft: {
+        ticketId,
+        videoId: incident.video.externalVideoId,
+        statement: typeof payload.dmcaStatement === "string" ? payload.dmcaStatement : "Review and verify the copyright ownership evidence before submission.",
+        evidence: payload,
+        requiresCreatorSubmission: true,
+      },
+    } : {}),
     status: IncidentStatus.RESOLVED, resolvedAt: new Date().toISOString(),
   };
 }

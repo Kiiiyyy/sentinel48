@@ -1,13 +1,14 @@
 import { AppMode, IncidentStatus } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { ensureLiveChannel } from "@/lib/live-channel";
 
 export async function GET(request: Request) {
   const rawMode = new URL(request.url).searchParams.get("mode") ?? AppMode.SANDBOX;
   if (rawMode !== AppMode.SANDBOX && rawMode !== AppMode.LIVE) {
     return NextResponse.json({ error: "mode must be SANDBOX or LIVE" }, { status: 400 });
   }
-  const channel = await prisma.channel.findFirst({
+  let channel = await prisma.channel.findFirst({
     where: { mode: rawMode },
     orderBy: { createdAt: "asc" },
     include: {
@@ -15,6 +16,16 @@ export async function GET(request: Request) {
       _count: { select: { licenses: true } },
     },
   });
+  if (!channel && rawMode === AppMode.LIVE) {
+    const liveChannel = await ensureLiveChannel();
+    channel = await prisma.channel.findUnique({
+      where: { id: liveChannel.id },
+      include: {
+        videos: { orderBy: { publishedAt: "desc" } },
+        _count: { select: { licenses: true } },
+      },
+    });
+  }
   if (!channel) return NextResponse.json({ error: "Channel not found" }, { status: 404 });
 
   const incidents = await prisma.incident.findMany({
