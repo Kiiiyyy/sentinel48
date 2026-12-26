@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { executeDisputeSubmission, issueReuploadTakedown, patchVideoMetadata } from "@/lib/agent/write-tools";
+import { getAuthorizedOAuthClient } from "@/lib/google-oauth";
 
 const decideSchema = z.object({
   decision: z.enum(["APPROVE_FULL", "SAFE_FALLBACK", "HOLD"]),
@@ -34,7 +35,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const latestTrace = await prisma.agentTrace.aggregate({ where: { incidentId: id }, _max: { stepOrder: true } });
   const stepOrder = (latestTrace._max.stepOrder ?? 0) + 1;
-  const actor = input.actor ?? "HUMAN_CREATOR";
+  const authResult = await getAuthorizedOAuthClient();
+  const actor = input.actor ?? authResult?.session.email ?? "HUMAN_CREATOR";
 
   if (input.decision === "HOLD") {
     const [updatedIncident, auditLog] = await prisma.$transaction([
@@ -66,7 +68,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     executionResult = await executeDisputeSubmission({ incidentId: id, decision: input.decision, payload });
   } else if (incident.type === "YELLOW_DOLLAR") {
     toolName = "patchVideoMetadata";
-    executionResult = await patchVideoMetadata({ incidentId: id, decision: input.decision, payload });
+    executionResult = await patchVideoMetadata({ incidentId: id, decision: input.decision, payload, oauthClient: authResult?.auth });
   } else {
     toolName = "issueReuploadTakedown";
     executionResult = await issueReuploadTakedown({ incidentId: id, decision: input.decision, payload });

@@ -33,6 +33,15 @@ export default function SentinelDashboard() {
     finally { setLoading(false); }
   }, [mode]);
   useEffect(() => { const timer = window.setTimeout(() => { void refresh(); }, 0); return () => window.clearTimeout(timer); }, [refresh]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauth = params.get("oauth");
+    const modeTimer = params.get("mode") === "LIVE" ? window.setTimeout(() => setMode("LIVE"), 0) : undefined;
+    const toastMessage = oauth === "connected" ? "Akun Google terhubung (Auto-Patch & Gmail Sync aktif)." : oauth === "error" ? "Koneksi Google gagal atau dibatalkan. Coba hubungkan kembali." : oauth === "not_configured" ? "Google OAuth belum dikonfigurasi oleh administrator." : null;
+    const toastTimer = toastMessage ? window.setTimeout(() => feedback(toastMessage, oauth !== "connected"), 0) : undefined;
+    if (oauth) window.history.replaceState({}, "", window.location.pathname);
+    return () => { if (modeTimer !== undefined) window.clearTimeout(modeTimer); if (toastTimer !== undefined) window.clearTimeout(toastTimer); };
+  }, [feedback]);
   function selectIncident(incident: Incident) { setSelectedId(incident.id); setTab("war-room"); }
   return <main className="mx-auto min-h-dvh w-full max-w-[1600px] overflow-x-clip px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
     <CommandHeader mode={mode} setMode={setMode} stats={dashboard?.stats ?? null} incidents={dashboard?.channel.incidents ?? []} channelName={dashboard?.channel.name} onIncident={selectIncident} onRefresh={refresh} onFeedback={feedback}/>
