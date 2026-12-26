@@ -20,7 +20,7 @@ function extractId(value: string) {
   if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) return trimmed;
   try {
     const url = new URL(trimmed);
-    let candidate = url.hostname === "youtu.be" ? url.pathname.split("/").filter(Boolean)[0]
+    const candidate = url.hostname === "youtu.be" ? url.pathname.split("/").filter(Boolean)[0]
       : url.pathname === "/watch" ? url.searchParams.get("v")
         : url.pathname.match(/^\/(?:shorts|embed)\/([^/?]+)/)?.[1];
     return candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate) ? candidate : null;

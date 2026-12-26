@@ -23,7 +23,7 @@ export default function LicenseVaultPanel({ mode, onFeedback }: { mode: AppMode;
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Gagal memuat vault"); }
     finally { setLoading(false); }
   }, [mode]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { const timer = window.setTimeout(() => { void refresh(); }, 0); return () => window.clearTimeout(timer); }, [refresh]);
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setPending(true); setFormError("");
     try {

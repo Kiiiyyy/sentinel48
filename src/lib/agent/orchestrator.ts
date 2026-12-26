@@ -147,8 +147,7 @@ export async function runIncidentInvestigation(incidentId: string) {
       prompt: `Investigate incident ${incident.id}: ${incident.summary}. Return the validated JSON report after tool use.`,
       tools,
     });
-    let report;
-    report = parseReport(result.text, incident.type, revenue);
+    const report = parseReport(result.text, incident.type, revenue);
     await appendTrace({ phase: TracePhase.REASONING, outputJson: report, message: report.reasoningSummary });
 
     if (!revenue) {
